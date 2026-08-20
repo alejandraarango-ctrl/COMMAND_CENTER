@@ -679,6 +679,37 @@ def sanitize_error_message(message: str) -> str:
     return message
 
 
+# -- YouTube local (Whisper) transcripts -----------------------------------
+# Stored by scripts/queue_youtube_video.py right after upload, while the
+# video file is still on the local Mac. core.youtube_transcript reads it
+# instead of calling YouTube's captions.list, which requires the
+# youtube.force-ssl scope our OAuth client can't obtain via Device Flow.
+
+
+def store_local_transcript(video_id: str, text: str) -> None:
+    """Upsert a locally-generated (Whisper) transcript for video_id."""
+    client = get_client()
+    client.table("youtube_local_transcripts").upsert(
+        {"video_id": video_id, "transcript": text},
+        on_conflict="video_id",
+    ).execute()
+
+
+def get_local_transcript(video_id: str) -> str | None:
+    """Return the locally-generated transcript for video_id, or None."""
+    client = get_client()
+    result = (
+        client.table("youtube_local_transcripts")
+        .select("transcript")
+        .eq("video_id", video_id)
+        .limit(1)
+        .execute()
+    )
+    if not result.data:
+        return None
+    return result.data[0]["transcript"]
+
+
 def log_cron_finish(
     run_id: str,
     status: str,
