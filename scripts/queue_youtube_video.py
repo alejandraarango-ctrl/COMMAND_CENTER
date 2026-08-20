@@ -48,6 +48,7 @@ import argparse
 import os
 import sys
 
+from core.database import store_local_transcript
 from platforms.youtube import YouTube
 from scripts._youtube_thumbnail_utils import (
     compress_thumbnail_to_fit,
@@ -90,6 +91,40 @@ def _try_auto_thumbnail(yt: YouTube, video_id: str, media_path: str) -> None:
         )
 
 
+def _try_local_transcript(video_id: str, media_path: str) -> None:
+    """Best-effort: transcribe locally with Whisper and store in Supabase.
+
+    Never raises -- a transcription failure shouldn't undo an already-
+    successful upload. The studio-scheduler cron falls back to
+    YouTube's captions.list (and eventually a filename-based title) if
+    no local transcript ends up stored.
+    """
+    print("\nTranscribiendo localmente con Whisper (puede tardar un minuto) ...")
+    try:
+        import whisper
+    except ImportError:
+        print(
+            "AVISO: no esta instalado 'openai-whisper' -- salto la transcripcion "
+            "local. Instala con: pip3 install openai-whisper"
+        )
+        return
+    try:
+        model = whisper.load_model("small")
+        result = model.transcribe(media_path, language="Spanish")
+        text = (result.get("text") or "").strip()
+        if not text:
+            print("AVISO: Whisper no genero texto -- salto el guardado.")
+            return
+        store_local_transcript(video_id, text)
+        print(f"Transcripcion guardada ({len(text)} caracteres).")
+    except Exception as exc:
+        print(f"AVISO: fallo la transcripcion local ({exc}).")
+        print(
+            "El video ya esta subido de todos modos -- el cron intentara "
+            "captions.list como respaldo."
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -110,6 +145,7 @@ def main() -> None:
     print(f"Subido correctamente: video {video_id}")
 
     _try_auto_thumbnail(yt, video_id, args.media_path)
+    _try_local_transcript(video_id, args.media_path)
 
     print(
         "\nEl cron de YouTube (proxima corrida) le pondra titulo (y, si aplica, "
