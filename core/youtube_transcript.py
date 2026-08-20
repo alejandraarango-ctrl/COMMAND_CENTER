@@ -99,6 +99,18 @@ def fetch_transcript(
         _COST_LIST_CAPTIONS,
     )
 
+    # Prefer a locally-generated (Whisper) transcript, stored by
+    # scripts/queue_youtube_video.py right after upload. Free (no quota
+    # charge), instant, and sidesteps YouTube's force-ssl scope
+    # requirement on captions.list entirely.
+    from core.database import get_local_transcript
+
+    local_text = get_local_transcript(video_id)
+    if local_text:
+        return FetchedTranscript(
+            text=local_text[:_MAX_TRANSCRIPT_CHARS], track_kind="local-whisper"
+        )
+
     try:
         tracks = client.list_caption_tracks(video_id)
     except (PlatformAPIError, PlatformAuthError) as exc:
