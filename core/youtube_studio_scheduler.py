@@ -119,7 +119,7 @@ _FALLBACK_AFTER_DEFAULT = 3
 # as a plain constant (not model-generated) since it's the same block on
 # every video: community/referral links, socials, channel blurb, and the
 # not-a-financial-advisor disclaimer.
-_CHANNEL_DESCRIPTION = """ÚNETE GRATIS A LA COMUNIDAD:
+_CHANNEL_DESCRIPTION = """ÚNETE A LA COMUNIDAD:
 Aprende a invertir paso a paso junto a otros inmigrantes latinos que quieren libertad financiera:
 👉 https://www.skool.com/inversionesparalatinos/about
 

@@ -17,7 +17,15 @@ import os
 import re
 from datetime import datetime, timedelta, timezone
 
-from supabase import Client, create_client
+try:
+    from supabase import Client, create_client
+except ImportError as exc:  # paquete no instalado: casi siempre es por no usar el .venv
+    raise SystemExit(
+        "No se pudo importar 'supabase'. Probablemente estas usando el python del sistema "
+        "en vez del .venv del proyecto.\n"
+        "Solucion: usa  ./cc <modulo>  (ej: ./cc cron.youtube_cron)  "
+        "o activa el venv con  source .venv/bin/activate"
+    ) from exc
 
 from core.models import Post
 

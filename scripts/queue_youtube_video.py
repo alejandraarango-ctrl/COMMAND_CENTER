@@ -49,6 +49,7 @@ import os
 import sys
 
 from core.database import store_local_transcript
+from core.database import store_local_transcript
 from platforms.youtube import YouTube
 from scripts._youtube_thumbnail_utils import (
     compress_thumbnail_to_fit,
@@ -125,6 +126,35 @@ def _try_local_transcript(video_id: str, media_path: str) -> None:
         )
 
 
+def _try_transcribe_and_seed(video_id: str, media_path: str) -> None:
+    """Best-effort: transcribe el audio con Deepgram y lo guarda como fuente
+    del titulo para el cron de YouTube. Nunca lanza -- una transcripcion
+    fallida no debe deshacer una subida ya exitosa; el video simplemente
+    se queda con el titulo de respaldo, igual que antes de este parche.
+    """
+    print("\nTranscribiendo audio con Deepgram para el titulo ...")
+    try:
+        from core.transcription import transcribe_local_file
+
+        result = transcribe_local_file(media_path)
+        transcript = result["transcript"]
+    except Exception as exc:
+        print(
+            f"AVISO: no se pudo transcribir con Deepgram ({exc}). El video "
+            "ya esta subido de todos modos; si no hay otra fuente, el "
+            "titulo saldra del nombre del archivo."
+        )
+        return
+
+    try:
+        store_local_transcript(video_id, transcript)
+    except Exception as exc:
+        print(f"AVISO: no se pudo guardar la transcripcion en Supabase ({exc}).")
+        return
+
+    print(f"Transcripcion guardada ({len(transcript)} caracteres).")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -145,6 +175,7 @@ def main() -> None:
     print(f"Subido correctamente: video {video_id}")
 
     _try_auto_thumbnail(yt, video_id, args.media_path)
+    _try_transcribe_and_seed(video_id, args.media_path)
     _try_local_transcript(video_id, args.media_path)
 
     print(

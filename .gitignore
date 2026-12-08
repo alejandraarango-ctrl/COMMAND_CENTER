@@ -68,3 +68,13 @@ data/*-bank-history.json
 # `git filter-repo` or moving a worktree). Three-day-old `.git.bak.*`
 # directories are not source — just keep-it-in-case insurance.
 dashboard/.git.bak.*/
+
+# Secretos locales extra: .env.save, .env.backup, etc. NUNCA se suben.
+# (el patron ".env" de arriba solo cubria el archivo exacto)
+.env.*
+!.env.example
+
+# Respaldos manuales de scripts (*.bak, *.bak2, *.bak_cta ...)
+*.bak
+*.bak[0-9]*
+*.bak_*

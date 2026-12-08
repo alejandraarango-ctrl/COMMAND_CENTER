@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Instalacion de COMMAND_CENTER en una computadora nueva (macOS o Linux).
+# Es seguro correrlo mas de una vez: no pisa tu .env ni reinstala lo que ya esta.
+#
+#   git clone https://github.com/alejandraarango-ctrl/COMMAND_CENTER.git ~/COMMAND_CENTER
+#   cd ~/COMMAND_CENTER && ./setup
+set -euo pipefail
+cd "$(dirname "$0")"
+
+say() { printf '\n== %s\n' "$*"; }
+need_py='import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)'
+
+say "1/5  Buscando Python 3.12 o mas"
+PY="${PYTHON:-}"
+if [ -z "$PY" ]; then
+  for c in python3.13 python3.12 python3; do
+    if command -v "$c" >/dev/null 2>&1 && "$c" -c "$need_py" 2>/dev/null; then PY="$c"; break; fi
+  done
+fi
+if [ -z "$PY" ]; then
+  echo "No encontre Python 3.12 o mas. En Mac:  brew install python@3.12   y vuelve a correr ./setup" >&2
+  exit 1
+fi
+echo "Usando: $($PY --version) ($(command -v "$PY"))"
+
+say "2/5  Entorno virtual (.venv)"
+if [ -x .venv/bin/python ] && .venv/bin/python -c "$need_py" 2>/dev/null; then
+  echo ".venv ya existe, se reutiliza."
+else
+  rm -rf .venv
+  "$PY" -m venv .venv
+  echo ".venv creado."
+fi
+
+say "3/5  Instalando librerias (tarda unos minutos la primera vez)"
+.venv/bin/python -m pip install --quiet --upgrade pip
+.venv/bin/python -m pip install --quiet -r requirements.txt
+# Pillow no esta en requirements.txt (Render no lo necesita) pero los thumbnails de YouTube si.
+.venv/bin/python -m pip install --quiet Pillow
+
+say "4/5  Archivo .env"
+if [ -f .env ]; then
+  echo ".env ya existe, no se toca."
+else
+  cp .env.example .env
+  echo ".env creado a partir de .env.example."
+  echo "ABRELO y reemplaza los valores 'your-...' con las claves reales (las compartidas por el gestor de contrasenas)."
+  echo "Nunca las pegues en chats, correos ni Slack."
+fi
+chmod 600 .env
+
+say "5/5  ffmpeg"
+if command -v ffmpeg >/dev/null 2>&1; then
+  echo "ffmpeg ok."
+else
+  echo "Falta ffmpeg (lo usa el script de reels para sacar fotogramas). En Mac:  brew install ffmpeg"
+fi
+
+say "Chequeo final"
+./cc doctor || {
+  echo
+  echo "Aun hay cosas por resolver (lineas FALTA). Arreglalas y corre  ./cc doctor  de nuevo."
+  exit 1
+}
