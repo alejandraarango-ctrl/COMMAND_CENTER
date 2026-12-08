@@ -5,9 +5,10 @@ Dia - Jazmin" Drive folder -- https://drive.google.com/drive/folders/1FulfLFIy3j
 -- to ~/Downloads/, same as every other piece of content in this
 pipeline), asks Claude to read the quote in it and write a short
 complementary caption with an emoji, and queues it to Buffer for
-Instagram and TikTok as a DRAFT -- same as every other post in this
-pipeline, nothing auto-publishes without you clicking "Schedule Post" in
-Buffer.
+Instagram and TikTok. Desde dic 2026 queda ya PROGRAMADA a las 10 PM
+(Bogota) del primer dia libre -- empieza en la fecha del nombre del archivo
+(DD-MM-AAAA al inicio) o, si no tiene, hoy. Con --borrador queda como
+borrador y hay que darle "Schedule Post" a mano en Buffer.
 
 YouTube doesn't get automated here: the YouTube Data API has no endpoint
 for Community posts (image-only posts), so this script instead prints the
@@ -29,6 +30,7 @@ Usage:
   cd ~/COMMAND_CENTER
   export $(grep -v '^#' ~/COMMAND_CENTER/.env | xargs)
   python3 -m scripts.queue_daily_quote ~/Downloads/"Frase_01.png"
+  python3 -m scripts.queue_daily_quote ~/Downloads/"Frase_01.png" --borrador
 
 Untested territory: TikTok photo-mode posting via Buffer has never been
 exercised by this pipeline before (only videos, so far -- see the note in
@@ -46,7 +48,7 @@ import mimetypes
 import os
 import sys
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, time, timezone
 
 from core.database import insert_post, insert_schedule
 from core.media import get_signed_url, upload_to_storage
@@ -106,6 +108,11 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("image_path", help="Path to the local quote image file")
+    parser.add_argument(
+        "--borrador",
+        action="store_true",
+        help="Deja la frase como borrador en Buffer en vez de programarla.",
+    )
     args = parser.parse_args()
 
     if not os.path.isfile(args.image_path):
@@ -137,8 +144,27 @@ def main() -> None:
     metadata = {
         "source": "daily_quote",
         "source_filename": image_name,
-        "save_to_draft": True,
+        "save_to_draft": bool(args.borrador),
     }
+
+    # Horario fijo de las frases: 10 PM Bogota, primer dia libre desde la
+    # fecha del nombre del archivo (o desde hoy). Misma logica de slots que
+    # los reels, para que ninguna pieza pise el horario de otra.
+    from scripts.queue_jazmin_post import (
+        _BOGOTA_TZ,
+        _taken_due_slots,
+        parse_due_date,
+        pick_due_slot,
+    )
+
+    start_day = parse_due_date(image_name) or datetime.now(_BOGOTA_TZ).date()
+    due_at = pick_due_slot(start_day, _taken_due_slots(), slots=(time(22, 0),))
+    due_local = due_at.astimezone(_BOGOTA_TZ)
+    metadata["due_at"] = due_at.isoformat()
+    print(
+        f"Fecha final para Buffer: {due_local.strftime('%Y-%m-%d %I:%M %p')} Bogota "
+        f"-- se enviara como {'borrador' if args.borrador else 'PROGRAMADA'}"
+    )
 
     queued_any = False
     for platform in ("instagram", "tiktok"):

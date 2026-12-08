@@ -92,7 +92,7 @@ def parse_due_date(filename: str):
 
 
 def _taken_due_slots() -> set:
-    """UTC datetimes ya usados por posts de esta cola manual (Instagram)."""
+    """UTC datetimes ya usados por posts de las colas manuales (reels y frases, vista de Instagram)."""
     from core.database import get_client
 
     taken = set()
@@ -102,7 +102,7 @@ def _taken_due_slots() -> set:
             .table("posts")
             .select("metadata,status")
             .eq("platform", "instagram")
-            .filter("metadata->>source", "eq", "jazmin_manual_queue")
+            .filter("metadata->>source", "in", "(jazmin_manual_queue,daily_quote)")
             .execute()
             .data
         )
@@ -122,12 +122,12 @@ def _taken_due_slots() -> set:
     return taken
 
 
-def pick_due_slot(day, taken: set) -> datetime:
-    """Primer slot libre (8AM/2PM/10PM Bogota) desde `day`, en UTC."""
+def pick_due_slot(day, taken: set, slots=None) -> datetime:
+    """Primer slot libre (por defecto 8AM/2PM/10PM Bogota) desde `day`, en UTC."""
     now = datetime.now(timezone.utc)
     for offset in range(_SLOT_SEARCH_DAYS):
         d = day + timedelta(days=offset)
-        for t in _POST_SLOTS_BOGOTA:
+        for t in (slots or _POST_SLOTS_BOGOTA):
             cand = datetime.combine(d, t, tzinfo=_BOGOTA_TZ).astimezone(timezone.utc)
             if cand > now + _SLOT_MIN_LEAD and cand not in taken:
                 return cand
@@ -494,6 +494,16 @@ def main() -> None:
             "version imagen ya se encolo a Instagram por separado."
         ),
     )
+    parser.add_argument(
+        "--borrador",
+        action="store_true",
+        help=(
+            "Deja la pieza como BORRADOR en Buffer (hay que darle Schedule "
+            "Post a mano). Sin esta opcion, si el nombre del archivo trae "
+            "fecha, la pieza queda ya PROGRAMADA en el primer horario libre "
+            "(8AM/2PM/10PM Bogota)."
+        ),
+    )
     args = parser.parse_args()
 
     if not os.path.isfile(args.media_path):
@@ -546,13 +556,15 @@ def main() -> None:
                 f"se movio al {due_local.date().isoformat()}."
             )
 
-        # save_to_draft=True por defecto: queda en Drafts de Buffer con la
-        # hora como tentativa; nada se publica hasta "Schedule Post" manual.
+        # Desde dic 2026 se PROGRAMA directo en Buffer (customScheduled) en
+        # ese horario; con --borrador queda en Drafts como antes y hay que
+        # darle "Schedule Post" a mano.
         metadata["due_at"] = due_at.isoformat()
-        metadata["save_to_draft"] = True
+        metadata["save_to_draft"] = bool(args.borrador)
+        modo = "borrador" if args.borrador else "PROGRAMADO"
         print(
             f"Fecha final para Buffer: {due_local.strftime('%Y-%m-%d %I:%M %p')} Bogota "
-            f"({due_at.isoformat()}) -- se enviara como borrador"
+            f"({due_at.isoformat()}) -- se enviara como {modo}"
         )
     else:
         print("No se detecto fecha DD-MM-AAAA en el nombre del archivo -- se enviara sin due_at (Buffer usara su proxima hora de cola: 8AM/2PM/10PM Bogota).")
@@ -569,8 +581,8 @@ def main() -> None:
         post_id = insert_post(post)
         # Our own internal schedule is separate from Buffer's due_at -- this
         # just controls when OUR cron picks it up and hands it to Buffer.
-        # Since save_to_draft holds it in Buffer regardless, there's no
-        # reason to delay our own pickup: process it right away.
+        # Procesalo de inmediato: el cron debe entregarlo a Buffer ANTES de la
+        # hora programada (Buffer rechaza un dueAt en el pasado).
         insert_schedule(post_id, datetime.now(timezone.utc))
         print(f"Queued for {platform}: post {post_id}")
 
